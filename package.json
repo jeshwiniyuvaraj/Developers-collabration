@@ -1,0 +1,39 @@
+{
+  "name": "codesync",
+  "type": "module",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "engines": {
+    "node": "^24.15.0 || ^26.13.0"
+  },
+  "scripts": {
+    "dev:api": "npm run dev -w backend",
+    "dev:web": "npm run dev -w frontend",
+    "db:migrate": "npm run db:migrate -w backend",
+    "start": "npm run start -w backend",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces && tsc -p tsconfig.tests.json",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run backend/src",
+    "test:integration": "vitest run backend/test/integration",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@playwright/test": "1.65.2",
+    "@types/node": "^24.0.0",
+    "eslint": "10.16.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  },
+  "allowScripts": {
+    "argon2@0.45.2": true
+  }
+}

@@ -1,0 +1,465 @@
+openapi: 3.1.1
+info:
+  title: CodeSync Module 01 API
+  version: 1.0.0
+  description: >
+    Module 01 identity and profiles. Deploy the browser and API on the same origin.
+    All responses use Cache-Control no-store. Every mutation requires an exact
+    allowed Origin and the X-CSRF-Token issued by GET /auth/me or a successful rotation.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /auth/me:
+    get:
+      operationId: currentUser
+      summary: Read the current verified account or bootstrap an anonymous CSRF context
+      security:
+        - session: []
+        - {}
+      responses:
+        "200":
+          description: Current verified account and session summary
+          headers:
+            X-CSRF-Token: { $ref: "#/components/headers/Csrf" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentSuccess" }
+        "401":
+          description: Session required. If no live context exists, a new anonymous cookie and CSRF token are issued.
+          headers:
+            X-CSRF-Token: { $ref: "#/components/headers/Csrf" }
+            Set-Cookie: { $ref: "#/components/headers/Cookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/register:
+    post:
+      operationId: register
+      summary: Request registration and verification delivery
+      description: New and duplicate addresses return the same receipt. A duplicate sends no additional email.
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password, display_name]
+              properties:
+                email: { $ref: "#/components/schemas/Email" }
+                password: { $ref: "#/components/schemas/Password" }
+                display_name: { $ref: "#/components/schemas/DisplayName" }
+      responses:
+        "200": { $ref: "#/components/responses/Receipt" }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/verify:
+    post:
+      operationId: verifyEmail
+      summary: Redeem a single-use verification token
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties:
+                token: { $ref: "#/components/schemas/Token" }
+      responses:
+        "200": { $ref: "#/components/responses/Receipt" }
+        "400": { $ref: "#/components/responses/BadToken" }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/resend-verification:
+    post:
+      operationId: resendVerification
+      summary: Request a new verification link
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody: { $ref: "#/components/requestBodies/Email" }
+      responses:
+        "200": { $ref: "#/components/responses/Receipt" }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/login:
+    post:
+      operationId: login
+      summary: Sign in and rotate the session and CSRF context
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { $ref: "#/components/schemas/Email" }
+                password: { $ref: "#/components/schemas/Password" }
+      responses:
+        "200":
+          description: Verified account signed in
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/Cookie" }
+            X-CSRF-Token: { $ref: "#/components/headers/Csrf" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CurrentSuccess" }
+        "401":
+          description: INVALID_CREDENTIALS after failed proof, or AUTHENTICATION_REQUIRED if the initiating context is gone.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403":
+          description: EMAIL_VERIFICATION_REQUIRED after valid credential proof, or CSRF_REJECTED.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke the current authenticated session
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "200":
+          description: Session revoked and cookie expired
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/Cookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReceiptSuccess" }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/forgot:
+    post:
+      operationId: forgotPassword
+      summary: Request a password recovery link
+      description: Only eligible verified accounts receive mail. The receipt is generic.
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody: { $ref: "#/components/requestBodies/Email" }
+      responses:
+        "200": { $ref: "#/components/responses/Receipt" }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/reset:
+    post:
+      operationId: resetPassword
+      summary: Redeem a reset token, replace the password, and revoke all authenticated sessions
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, new_password, confirm_password]
+              properties:
+                token: { $ref: "#/components/schemas/Token" }
+                new_password: { $ref: "#/components/schemas/Password" }
+                confirm_password: { $ref: "#/components/schemas/Password" }
+      responses:
+        "200":
+          description: Password changed. The presented session cookie is expired when it belonged to the reset account.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/Cookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReceiptSuccess" }
+        "400": { $ref: "#/components/responses/BadToken" }
+        default: { $ref: "#/components/responses/Error" }
+  /auth/change-password:
+    post:
+      operationId: changePassword
+      summary: Change the verified owner's password and revoke previous sessions
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [current_password, new_password, confirm_password]
+              properties:
+                current_password: { $ref: "#/components/schemas/Password" }
+                new_password: { $ref: "#/components/schemas/Password" }
+                confirm_password: { $ref: "#/components/schemas/Password" }
+      responses:
+        "200":
+          description: Password changed. If replacement fails, the old cookie is expired and sign-in is required.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/Cookie" }
+            X-CSRF-Token: { $ref: "#/components/headers/Csrf" }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [message, reauthentication_required]
+                    properties:
+                      message: { type: string }
+                      reauthentication_required: { type: boolean }
+        "403":
+          description: CURRENT_PASSWORD_INVALID or CSRF_REJECTED.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: CREDENTIALS_CHANGED during concurrent credential update.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /profile/me:
+    get:
+      operationId: ownProfile
+      summary: Read the verified owner's profile
+      responses:
+        "200": { $ref: "#/components/responses/Profile" }
+        "404": { $ref: "#/components/responses/Concealed" }
+        default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: editProfile
+      summary: Edit allowlisted profile fields and atomically replace skills
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                display_name: { $ref: "#/components/schemas/DisplayName" }
+                bio: { $ref: "#/components/schemas/Bio" }
+                avatar_url: { $ref: "#/components/schemas/Avatar" }
+                github_url: { $ref: "#/components/schemas/GitHubUrl" }
+                skills: { $ref: "#/components/schemas/Skills" }
+      responses:
+        "200": { $ref: "#/components/responses/Profile" }
+        "404": { $ref: "#/components/responses/Concealed" }
+        default: { $ref: "#/components/responses/Error" }
+  /profile/me/activity:
+    get:
+      operationId: profileActivity
+      summary: Check profile activity availability
+      parameters:
+        - $ref: "#/components/parameters/Workspace"
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+        - name: cursor
+          in: query
+          schema: { type: string, maxLength: 512, pattern: "^[A-Za-z0-9_-]+$" }
+      responses:
+        "503":
+          description: SERVICE_UNAVAILABLE because the source modules are outside this release.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /profile/{id}:
+    get:
+      operationId: peerProfile
+      summary: Apply concealment to peer profiles
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/Workspace"
+      responses:
+        "404": { $ref: "#/components/responses/Concealed" }
+        default: { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-codesync_session
+      description: A live PostgreSQL session. Local HTTP development uses codesync_session. For public POSTs the session may be anonymous.
+  parameters:
+    Csrf:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { $ref: "#/components/schemas/Token" }
+      description: Synchronizer value bound to the current session cookie. Every mutation also requires the exact configured Origin.
+    Workspace:
+      name: workspace_id
+      in: query
+      schema: { type: string, format: uuid }
+  headers:
+    Cookie:
+      schema: { type: string }
+      description: Host-only HttpOnly cookie with SameSite=Lax, Path=/ and Secure over production HTTPS.
+    Csrf:
+      schema: { $ref: "#/components/schemas/Token" }
+      description: Synchronizer value for the cookie issued or presented with this response.
+  requestBodies:
+    Email:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [email]
+            properties:
+              email: { $ref: "#/components/schemas/Email" }
+  responses:
+    Receipt:
+      description: Request receipt
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ReceiptSuccess" }
+    Profile:
+      description: Own profile
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [success, data]
+            properties:
+              success: { const: true }
+              data: { $ref: "#/components/schemas/OwnProfile" }
+    BadToken:
+      description: TOKEN_INVALID_OR_EXPIRED or VALIDATION_ERROR.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Concealed:
+      description: PROFILE_NOT_FOUND for missing or concealed profiles.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Error:
+      description: >
+        400 VALIDATION_ERROR, 401 AUTHENTICATION_REQUIRED, 403 CSRF_REJECTED,
+        429 RATE_LIMITED (with Retry-After), 503 SERVICE_UNAVAILABLE or 500 INTERNAL_ERROR
+        as applicable. Requests accept only the listed query, path, and JSON body fields.
+      headers:
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Email:
+      type: string
+      format: email
+      maxLength: 254
+      description: ASCII mailbox, trimmed and lowercased without alias rules.
+    Password:
+      type: string
+      minLength: 12
+      maxLength: 128
+      description: Unicode code points, including whitespace. Confirmations must match exactly.
+    Token:
+      type: string
+      pattern: "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    DisplayName:
+      type: string
+      minLength: 2
+      maxLength: 50
+      description: Trimmed Unicode text without control characters.
+    Bio:
+      type: [string, "null"]
+      maxLength: 500
+      description: Plain text with line breaks. Null or blank clears it.
+    Avatar:
+      type: [string, "null"]
+      format: uri
+      maxLength: 2048
+      description: HTTPS image URL on a configured origin. Null clears it.
+    GitHubUrl:
+      type: [string, "null"]
+      format: uri
+      maxLength: 2048
+      description: HTTPS link to a public profile path on github.com. Null clears it.
+    Skills:
+      type: array
+      maxItems: 20
+      uniqueItems: true
+      items: { type: string, minLength: 1, maxLength: 50 }
+      description: Entries are trimmed, normalized with NFKC, lowercased and checked for duplicates after normalization. An empty array clears skills.
+    OwnProfile:
+      type: object
+      additionalProperties: false
+      required: [user_id, display_name, bio, avatar_url, github_url, skills]
+      properties:
+        user_id: { type: string, format: uuid }
+        display_name: { $ref: "#/components/schemas/DisplayName" }
+        bio: { $ref: "#/components/schemas/Bio" }
+        avatar_url: { $ref: "#/components/schemas/Avatar" }
+        github_url: { $ref: "#/components/schemas/GitHubUrl" }
+        skills: { $ref: "#/components/schemas/Skills" }
+    CurrentSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success: { const: true }
+        data:
+          type: object
+          additionalProperties: false
+          required: [id, email, display_name, email_verified, session]
+          properties:
+            id: { type: string, format: uuid }
+            email: { $ref: "#/components/schemas/Email" }
+            display_name: { $ref: "#/components/schemas/DisplayName" }
+            email_verified: { const: true }
+            session:
+              type: object
+              additionalProperties: false
+              required: [authenticated_at, idle_expires_at, absolute_expires_at]
+              properties:
+                authenticated_at: { type: string, format: date-time }
+                idle_expires_at: { type: string, format: date-time }
+                absolute_expires_at: { type: string, format: date-time }
+    ReceiptSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success: { const: true }
+        data:
+          type: object
+          additionalProperties: false
+          required: [message]
+          properties:
+            message: { type: string }
+    Error:
+      type: object
+      additionalProperties: false
+      required: [success, error]
+      properties:
+        success: { const: false }
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }

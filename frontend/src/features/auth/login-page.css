@@ -1,0 +1,126 @@
+.login-page {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: clamp(1rem, 6vw, 4.5rem);
+}
+
+.login-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  align-items: stretch;
+  width: min(100%, 69rem);
+  min-height: 34rem;
+  overflow: hidden;
+  border: 0.4rem solid var(--background);
+  border-radius: 1.5rem;
+  outline: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.login-art {
+  position: relative;
+  overflow: hidden;
+  background: var(--background);
+}
+
+.login-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Crop to the geometric artwork in Figure 1 of the architecture PDF. */
+  object-view-box: inset(12.25% 46.15% 12.4% 6.8%);
+}
+
+@supports not (object-view-box: inset(0)) {
+  .login-art img {
+    width: 215%;
+    height: 133%;
+    max-width: none;
+    inset: -16% auto auto -14%;
+    object-fit: fill;
+  }
+}
+
+.login-panel {
+  display: grid;
+  align-content: center;
+  gap: 1.2rem;
+  min-width: 0;
+  width: min(100%, 29rem);
+  margin-inline: auto;
+  padding: clamp(1.35rem, 4.5vw, 3.7rem);
+}
+
+.login-heading h1 {
+  letter-spacing: -0.035em;
+  font-weight: 600;
+}
+
+.login-heading a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.login-form > .form-link {
+  margin-block-start: -0.6rem;
+}
+
+.login-form .field-with-control {
+  position: relative;
+}
+
+.login-form .field-with-control input {
+  padding-inline-end: 3.25rem;
+}
+
+.login-form .field-with-control input::-ms-reveal {
+  display: none;
+}
+
+.login-password-toggle {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 1px;
+  transform: translateY(-50%);
+  width: 44px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.login-password-toggle:hover {
+  background: transparent;
+  color: var(--teal);
+}
+
+.login-password-toggle:focus-visible {
+  outline-offset: -3px;
+}
+
+.login-form > .login-submit {
+  background: var(--magenta);
+  color: #fff;
+}
+
+.login-form > .login-submit:hover:enabled {
+  background: #a635a8;
+}
+
+@media (max-width: 650px) {
+  .login-card {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: auto;
+  }
+
+  .login-art {
+    height: clamp(5rem, 23vw, 8rem);
+  }
+
+  .login-panel {
+    padding-block: 1.5rem;
+  }
+}

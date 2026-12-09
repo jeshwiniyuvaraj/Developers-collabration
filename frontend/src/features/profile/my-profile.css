@@ -1,0 +1,77 @@
+.my-profile-layout {
+  display: grid;
+  grid-template-columns: minmax(15rem, 0.8fr) minmax(0, 1.65fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.profile-summary {
+  border-top-color: var(--magenta);
+}
+
+.profile-identity {
+  display: grid;
+  gap: 1rem;
+}
+
+.profile-identity .avatar {
+  width: min(100%, 7.5rem);
+  font-size: 2rem;
+}
+
+.profile-identity a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.profile-details {
+  display: grid;
+  gap: 1rem;
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+
+.profile-details h3 {
+  margin-bottom: 0.5rem;
+}
+
+.profile-details .bio {
+  white-space: pre-wrap;
+}
+
+.profile-actions,
+.profile-overview {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.profile-actions .profile-edit {
+  background: var(--magenta);
+  color: #fff;
+}
+
+.profile-actions .profile-edit:hover {
+  background: #a635a8;
+}
+
+.profile-overview {
+  gap: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.profile-projects {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 950px) {
+  .profile-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 650px) {
+  .my-profile-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

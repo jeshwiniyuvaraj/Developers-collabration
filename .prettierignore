@@ -1,0 +1,15 @@
+node_modules
+**/dist
+.local
+test-results
+playwright-report
+package-lock.json
+AGENTS.md
+ARCHITECTURE.md
+CONSTRAINTS.md
+DEVELOPMENT_WORKFLOW.md
+PROJECT_STRUCTURE.md
+SECURITY.md
+.agents
+docs/*.md
+docs/modules

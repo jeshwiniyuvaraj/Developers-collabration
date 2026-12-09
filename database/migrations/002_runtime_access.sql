@@ -1,0 +1,11 @@
+GRANT USAGE ON SCHEMA codesync TO codesync_app;
+GRANT SELECT, INSERT ON codesync.users TO codesync_app;
+GRANT UPDATE (password_hash, verified_at, updated_at) ON codesync.users TO codesync_app;
+GRANT SELECT, INSERT ON codesync.profiles TO codesync_app;
+GRANT UPDATE (display_name, bio, avatar_url, github_url, updated_at) ON codesync.profiles TO codesync_app;
+GRANT SELECT, INSERT ON codesync.skills TO codesync_app;
+GRANT SELECT, INSERT, DELETE ON codesync.profile_skills TO codesync_app;
+GRANT SELECT, INSERT, DELETE ON codesync.sessions TO codesync_app;
+GRANT UPDATE (expire) ON codesync.sessions TO codesync_app;
+GRANT SELECT, INSERT, DELETE ON codesync.auth_tokens TO codesync_app;
+GRANT UPDATE (used_at, revoked_at) ON codesync.auth_tokens TO codesync_app;
