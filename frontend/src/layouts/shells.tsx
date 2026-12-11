@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useSession } from "../app/session";
 import { Avatar } from "../features/profile/profile-pages";
+import { AuthFrame } from "./auth-frame";
 
 function Brand() {
   return (
@@ -29,30 +30,44 @@ function RouteMain({ className }: { className: string }) {
 
 export function PublicShell() {
   return (
-    <div className="auth-shell">
-      <a className="skip-link" href="#main-content">
-        Skip to content
-      </a>
-      <aside className="auth-brand">
-        <Brand />
-        <div className="brand-grid" aria-hidden="true">
-          <div className="brand-monogram">C</div>
-        </div>
-      </aside>
-      <div className="auth-panel">
-        <RouteMain className="auth-content" />
-      </div>
-    </div>
+    <AuthFrame>
+      <Outlet />
+    </AuthFrame>
   );
 }
+
+const mainLinks = [
+  { label: "My profile", to: "/profile", icon: "profile" },
+  { label: "Workspaces", to: "/workspaces", icon: "workspace" },
+  { label: "Projects", to: "/projects", icon: "project" },
+  { label: "Tasks and sprints", to: "/tasks", icon: "task" },
+  { label: "Repositories", to: "/repositories", icon: "project" },
+  { label: "Reviews", to: "/reviews", icon: "task" },
+  { label: "Conversations", to: "/channels", icon: "workspace" },
+  { label: "Account settings", to: "/profile/settings", icon: "settings" },
+] as const;
 
 export function PrivateShell() {
   const { status } = useSession();
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const location = useLocation();
   const toggle = useRef<HTMLButtonElement>(null);
   const firstLink = useRef<HTMLAnchorElement>(null);
   const viewer = status.kind === "user" ? status.user : null;
+  const area = location.pathname.startsWith("/workspaces")
+    ? "Workspaces"
+    : location.pathname.startsWith("/projects")
+      ? "Projects"
+      : location.pathname.startsWith("/tasks")
+        ? "Tasks and sprints"
+        : location.pathname.startsWith("/repositories")
+          ? "Repositories"
+          : location.pathname.startsWith("/reviews")
+            ? "Reviews"
+            : location.pathname.startsWith("/channels")
+              ? "Conversations"
+              : "Profile";
   useEffect(() => {
     if (open) firstLink.current?.focus();
   }, [open]);
@@ -64,7 +79,9 @@ export function PrivateShell() {
 
   return (
     <div
-      className="private-shell"
+      className={
+        collapsed ? "private-shell sidebar-collapsed" : "private-shell"
+      }
       onKeyDown={(event) => {
         if (event.key === "Escape" && open) {
           setOpen(false);
@@ -75,48 +92,62 @@ export function PrivateShell() {
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
-      <header className="mobile-bar">
-        <Brand />
-        <button
-          type="button"
-          className="secondary menu-button"
-          ref={toggle}
-          aria-expanded={open}
-          aria-controls="primary-nav"
-          onClick={() => setOpen(!open)}
-        >
-          {open ? "Close menu" : "Menu"}
-        </button>
+      <header className="app-topbar">
+        <div className="app-topbar-start">
+          <div className="mobile-brand">
+            <Brand />
+          </div>
+          <button
+            type="button"
+            className="secondary menu-button"
+            ref={toggle}
+            aria-expanded={open}
+            aria-controls="primary-nav"
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "Close menu" : "Menu"}
+          </button>
+          <button
+            type="button"
+            className="secondary sidebar-toggle"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+            aria-controls="primary-nav"
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            <span className="nav-icon" data-icon="sidebar" aria-hidden="true" />
+          </button>
+          <span className="app-area">{area}</span>
+        </div>
+        {viewer && (
+          <div className="app-account">
+            <div className="app-account-details">
+              <strong>{viewer.display_name}</strong>
+              <small>{viewer.email}</small>
+            </div>
+            <Avatar name={viewer.display_name} />
+          </div>
+        )}
       </header>
       <aside className={open ? "sidebar sidebar-open" : "sidebar"}>
         <div className="desktop-brand">
           <Brand />
         </div>
         <nav id="primary-nav" aria-label="Primary navigation">
-          <NavLink
-            to="/profile"
-            end
-            ref={firstLink}
-            onClick={() => closeMenu("/profile")}
-          >
-            My profile
-          </NavLink>
-          <NavLink
-            to="/profile/settings"
-            onClick={() => closeMenu("/profile/settings")}
-          >
-            Account settings
-          </NavLink>
+          {mainLinks.map(({ label, to, icon }, index) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === "/profile"}
+              ref={index === 0 ? firstLink : undefined}
+              title={collapsed ? label : undefined}
+              onClick={() => closeMenu(to)}
+            >
+              <span className="nav-icon" data-icon={icon} aria-hidden="true" />
+              <span className="nav-label">{label}</span>
+            </NavLink>
+          ))}
         </nav>
-        {viewer && (
-          <div className="sidebar-account">
-            <Avatar name={viewer.display_name} />
-            <div>
-              {viewer.display_name}
-              <small>{viewer.email}</small>
-            </div>
-          </div>
-        )}
       </aside>
       <RouteMain className="workspace-content" />
     </div>

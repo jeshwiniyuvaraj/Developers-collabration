@@ -96,7 +96,42 @@ describe("Module 01 through Express, PostgreSQL and SMTP", () => {
     const { rows } = await system.db.admin.query(
       "SELECT filename FROM codesync_migrations.applied ORDER BY filename",
     );
-    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.filename)).toEqual([
+      "001_identity.sql",
+      "002_runtime_access.sql",
+      "003_workspaces.sql",
+      "004_projects.sql",
+      "005_tasks_and_sprints.sql",
+      "006_github_repositories.sql",
+      "007_pull_request_reviews.sql",
+      "008_team_communication.sql",
+    ]);
+  });
+
+  test("readiness rejects a missing workspace table or required column grant", async () => {
+    const owner = system.db.ownerPool;
+    await owner.query(
+      "REVOKE UPDATE (status) ON codesync.invitations FROM codesync_app",
+    );
+    try {
+      await api.get("/health/live").expect(200);
+      await api.get("/health/ready").expect(503);
+    } finally {
+      await owner.query(
+        "GRANT UPDATE (status) ON codesync.invitations TO codesync_app",
+      );
+    }
+    await owner.query(
+      "ALTER TABLE codesync.teams RENAME TO teams_readiness_test",
+    );
+    try {
+      await api.get("/health/ready").expect(503);
+    } finally {
+      await owner.query(
+        "ALTER TABLE codesync.teams_readiness_test RENAME TO teams",
+      );
+    }
+    await api.get("/health/ready").expect(200);
   });
 
   test("registers once under competition and only redeems each link once", async () => {

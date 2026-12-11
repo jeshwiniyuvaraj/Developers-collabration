@@ -1,4 +1,4 @@
-name: Module 01 verification
+name: CodeSync verification
 
 on:
   push:

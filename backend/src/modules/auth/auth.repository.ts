@@ -264,3 +264,6 @@ export class AuthRepository extends AuthQueries {
 }
 
 export type AuthTransaction = AuthQueries;
+
+export const authTransaction = (client: PoolClient): AuthTransaction =>
+  new AuthQueries(client);

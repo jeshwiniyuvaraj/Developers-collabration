@@ -42,6 +42,7 @@ export const publicSubmit = (
     body,
     signal,
     reportExpiry: false,
+    renewCsrfOnRejection: true,
   });
 export const logOut = (signal: AbortSignal) =>
   api("/auth/logout", receipt, { method: "POST", signal });

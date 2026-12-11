@@ -1,7 +1,7 @@
 import type { Config } from "../../config/env.ts";
 import type { Audit } from "../../middleware/request.ts";
 import type { Purpose } from "../../modules/auth/auth.repository.ts";
-import type { MailTransport } from "./smtp.ts";
+import type { DeliveryStatus, MailTransport } from "./smtp.ts";
 
 export class Delivery {
   private readonly active = new Set<Promise<void>>();
@@ -57,9 +57,43 @@ export class Delivery {
     this.active.add(operation);
   }
 
+  async invitation(
+    id: string,
+    recipient: string,
+    token: string,
+    isCurrent: () => Promise<boolean>,
+  ): Promise<DeliveryStatus> {
+    if (this.closing || this.active.size >= this.config.SMTP_CONCURRENCY) {
+      this.outcome("invitation", "capacity");
+      return "failed";
+    }
+    const result = Promise.resolve()
+      .then(async (): Promise<DeliveryStatus> => {
+        if (!(await isCurrent())) return "failed";
+        const link = new URL(`/invitations/${id}`, this.config.PUBLIC_ORIGIN);
+        link.hash = new URLSearchParams({ token }).toString();
+        return this.transport.submit({
+          to: recipient,
+          subject: "CodeSync workspace invitation",
+          text: `You have been invited to a CodeSync workspace. Sign in with the invited email to respond:\n${link.href}\n`,
+        });
+      })
+      .catch((): DeliveryStatus => "unconfirmed");
+    const operation = result
+      .then((status) => {
+        this.outcome(
+          "invitation",
+          status === "submitted" ? "accepted" : status,
+        );
+      })
+      .finally(() => this.active.delete(operation));
+    this.active.add(operation);
+    return result;
+  }
+
   private outcome(
-    purpose: Purpose,
-    result: "accepted" | "failed" | "capacity",
+    purpose: Purpose | "invitation",
+    result: "accepted" | "failed" | "capacity" | "unconfirmed",
   ) {
     this.log("mail_delivery", { purpose, result });
     this.failures = result === "accepted" ? 0 : this.failures + 1;

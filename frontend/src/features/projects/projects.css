@@ -1,0 +1,77 @@
+.project-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+}
+
+.project-metadata {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem 1rem;
+}
+
+.project-metadata dd {
+  margin: 0;
+}
+
+.project-results-table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  text-align: start;
+}
+
+.project-results-table th,
+.project-results-table td {
+  padding: 0.65rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.project-results-table th:first-child {
+  width: 44%;
+}
+.project-results-table thead {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.project-results-table tbody th a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+.project-results-table small {
+  display: block;
+  color: var(--muted);
+}
+.project-results-table .project-overdue {
+  color: var(--error);
+}
+.project-status {
+  font-weight: 650;
+}
+.project-status[data-status="completed"] {
+  color: var(--teal);
+}
+.milestone-preview .workspace-row {
+  background: var(--field);
+  padding-inline: 0.65rem;
+}
+
+@media (max-width: 420px) {
+  .project-results-table {
+    font-size: 0.875rem;
+  }
+  .project-results-table th,
+  .project-results-table td {
+    padding-inline: 0.25rem;
+  }
+}
+
+.workspace-member-row summary {
+  cursor: pointer;
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  overflow-wrap: anywhere;
+}

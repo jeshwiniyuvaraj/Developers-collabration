@@ -52,7 +52,7 @@ if (
     const pool = createPool(readMigrationConfig());
     try {
       await migrate(pool);
-      console.log("Module 01 migrations verified.");
+      console.log("CodeSync migrations verified.");
     } finally {
       await pool.end();
     }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useSession } from "../../app/session";
@@ -9,6 +9,7 @@ import {
   useSubmission,
   value,
 } from "../../components/common/form";
+import { useLinkToken } from "../../components/common/use-link-token";
 import { ApiError } from "../../services/api";
 import { publicSubmit } from "./auth-api";
 import {
@@ -17,7 +18,7 @@ import {
   passwordHelp,
   validPassword,
 } from "./auth-validation";
-import { takeEmailToken } from "./link-token";
+import { captureEmailToken, takeEmailToken } from "./link-token";
 
 type EmailMode = "register" | "forgot" | "resend-verification";
 const modeText = {
@@ -171,12 +172,13 @@ export const Resend = ({ email }: { email?: string }) => (
 );
 
 export function EmailLink({ purpose }: { purpose: "verify" | "reset" }) {
-  const [token, setToken] = useState(() => takeEmailToken(purpose));
+  const take = useCallback(() => takeEmailToken(purpose), [purpose]);
+  const [token, setToken] = useLinkToken(captureEmailToken, take);
   const [receipt, setReceipt] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
   const submission = useSubmission();
   const reset = purpose === "reset";
-  const { signedOut } = useSession();
+  const { securityChanged } = useSession();
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!token) return;
@@ -203,7 +205,7 @@ export function EmailLink({ purpose }: { purpose: "verify" | "reset" }) {
         form.reset();
         setReceipt(result.message);
         setToken(undefined);
-        if (reset) signedOut();
+        if (reset) securityChanged();
       } catch (error) {
         if (
           error instanceof ApiError &&
@@ -226,7 +228,7 @@ export function EmailLink({ purpose }: { purpose: "verify" | "reset" }) {
             : "Confirm that this email address belongs to you."}
         </p>
       </header>
-      {receipt && <Notice>{receipt}</Notice>}
+      {receipt && !token && <Notice>{receipt}</Notice>}
       {submission.error && <Notice error>{submission.error}</Notice>}
       {token && (
         <form

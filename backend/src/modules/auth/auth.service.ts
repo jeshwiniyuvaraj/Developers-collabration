@@ -43,6 +43,8 @@ export class AuthService {
   private readonly delivery: Delivery;
   private readonly config: Config;
   private readonly log: Audit;
+  private readonly sessionChanged:
+    ((scope: { sessionId?: string; userId?: string }) => void) | undefined;
 
   constructor(
     repository: AuthRepository,
@@ -52,6 +54,7 @@ export class AuthService {
     delivery: Delivery,
     config: Config,
     log: Audit,
+    sessionChanged?: (scope: { sessionId?: string; userId?: string }) => void,
   ) {
     this.repository = repository;
     this.sessions = sessions;
@@ -60,6 +63,7 @@ export class AuthService {
     this.delivery = delivery;
     this.config = config;
     this.log = log;
+    this.sessionChanged = sessionChanged;
   }
 
   private async mailReceipt(purpose: Purpose, work: () => Promise<void>) {
@@ -160,7 +164,7 @@ export class AuthService {
       password,
     );
     if (!snapshot || !verifiedProof) throw invalidCredentials();
-    return this.repository.atomic(async (tx) => {
+    const result = await this.repository.atomic(async (tx) => {
       const user = await tx.lockUser(snapshot.id);
       if (!user || user.password_hash !== snapshot.password_hash)
         throw invalidCredentials();
@@ -177,6 +181,8 @@ export class AuthService {
       const data = await this.current(session, tx);
       return { session, data };
     });
+    this.sessionChanged?.({ sessionId: previous.id });
+    return result;
   }
 
   async current(session: Session, store: AuthTransaction = this.repository) {
@@ -204,6 +210,7 @@ export class AuthService {
     if (!session.principal || !(await this.sessions.revoke(session)))
       throw unauthenticated();
     this.log("session_revoked", { reason: "logout" });
+    this.sessionChanged?.({ sessionId: session.id });
     return { message: receipts.logout };
   }
 
@@ -221,6 +228,7 @@ export class AuthService {
       return user.id;
     });
     this.log("sessions_revoked", { reason: "reset" });
+    this.sessionChanged?.({ userId });
     return { userId, data: { message: receipts.resetDone } };
   }
 
@@ -253,6 +261,7 @@ export class AuthService {
     });
 
     this.log("sessions_revoked", { reason: "password_change" });
+    this.sessionChanged?.({ userId: actor.userId });
     try {
       const replacement = await this.repository.atomic(async (tx) => {
         const user = await tx.lockUser(actor.userId);

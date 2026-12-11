@@ -13,14 +13,15 @@
     "dev:api": "npm run dev -w backend",
     "dev:web": "npm run dev -w frontend",
     "db:migrate": "npm run db:migrate -w backend",
+    "db:seed": "npm run db:seed -w backend --",
     "start": "npm run start -w backend",
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspaces && tsc -p tsconfig.tests.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run backend/src",
-    "test:integration": "vitest run backend/test/integration",
+    "test": "vitest run backend/src --exclude \"**/.local/**\"",
+    "test:integration": "vitest run backend/test/integration --exclude \"**/.local/**\" --no-file-parallelism",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
@@ -32,6 +33,9 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0",
     "vitest": "5.1.2"
+  },
+  "overrides": {
+    "ws": "8.23.2"
   },
   "allowScripts": {
     "argon2@0.45.2": true

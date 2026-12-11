@@ -21,8 +21,18 @@ export const noRequestBody: RequestHandler = (request, _response, next) => {
 };
 
 export const bodyless = [queryless, noRequestBody];
-export const json = [
-  queryless,
-  jsonOnly,
-  express.json({ limit: "12kb", inflate: false, strict: true }),
-];
+type JsonVerify = NonNullable<Parameters<typeof express.json>[0]>["verify"];
+export function jsonBody(verify?: JsonVerify, limit = "12kb") {
+  return [
+    queryless,
+    jsonOnly,
+    express.json({
+      limit,
+      inflate: false,
+      strict: true,
+      verify,
+    }),
+  ];
+}
+
+export const json = jsonBody();

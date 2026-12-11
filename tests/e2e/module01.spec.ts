@@ -1,47 +1,68 @@
-import { once } from "node:events";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
-import { createServer } from "vite";
-import type { ViteDevServer } from "vite";
-import type { Server } from "node:http";
-import { fixture } from "../../backend/test/integration/support.ts";
+import { PasswordWork } from "../../backend/src/modules/auth/auth.crypto.ts";
+import { browserFixture, seedVerifiedAccount } from "./support.ts";
 
 const initial = "browser example passphrase 123";
 const changed = "browser changed passphrase 456";
 const recovered = "browser recovered passphrase 789";
 const email = "browser@example.test";
 const origin = "http://127.0.0.1:4175";
-let system: Awaited<ReturnType<typeof fixture>>;
-let backend: Server;
-let frontend: ViteDevServer;
+let system: Awaited<ReturnType<typeof browserFixture>>;
 
 test.beforeAll(async () => {
-  system = await fixture(origin);
-  backend = system.app.listen(0, "127.0.0.1");
-  await once(backend, "listening");
-  const address = backend.address();
-  if (!address || typeof address === "string")
-    throw new Error("No API socket.");
-  frontend = await createServer({
-    root: fileURLToPath(new URL("../../frontend/", import.meta.url)),
-    configFile: false,
-    server: {
-      host: "127.0.0.1",
-      port: 4175,
-      strictPort: true,
-      proxy: { "/api": `http://127.0.0.1:${address.port}` },
-    },
-  });
-  await frontend.listen();
+  system = await browserFixture(4175);
 });
 
 test.afterAll(async () => {
-  await frontend?.close();
-  if (backend)
-    await new Promise<void>((resolve, reject) =>
-      backend.close((error) => (error ? reject(error) : resolve())),
-    );
   await system?.close();
+});
+
+test("a protected page restores an existing session after the API recovers", async ({
+  page,
+}) => {
+  const address = "session-recovery@browser.example.test";
+  await seedVerifiedAccount(
+    system.db,
+    "Session Recovery",
+    address,
+    await new PasswordWork(1).hash(initial),
+  );
+  await page.goto(origin + "/auth");
+  await page.getByLabel("Email", { exact: true }).fill(address);
+  await page.getByLabel("Password", { exact: true }).fill(initial);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+
+  let failures = 1;
+  let unavailable = false;
+  await page.route("**/api/v1/auth/me", async (route) => {
+    if (!unavailable && failures <= 0) return route.continue();
+    failures--;
+    await route.fulfill({
+      status: 503,
+      json: {
+        success: false,
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          message: "Service is temporarily unavailable.",
+        },
+      },
+    });
+  });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  expect(failures).toBe(0);
+
+  unavailable = true;
+  await page.reload();
+  await expect(
+    page.getByText(
+      "The session service is temporarily unavailable. CodeSync will retry automatically.",
+    ),
+  ).toBeVisible({ timeout: 10000 });
+  unavailable = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
 });
 
 test("account lifecycle and keyboard navigation work across mobile and desktop", async ({
@@ -100,6 +121,10 @@ test("account lifecycle and keyboard navigation work across mobile and desktop",
   ).toBeVisible();
 
   const verification = await system.sink.link(email);
+  await page.goto(`${origin}/auth/verify`);
+  await expect(
+    page.getByText("This link is missing or invalid.", { exact: false }),
+  ).toBeVisible();
   await page.goto(verification.href);
   await expect(page).toHaveURL(`${origin}/auth/verify`);
   await page.getByRole("button", { name: "Confirm email" }).click();
@@ -165,10 +190,36 @@ test("account lifecycle and keyboard navigation work across mobile and desktop",
   await expect(page.getByLabel("Skills", { exact: true })).toBeFocused();
   await page.getByLabel("Skills", { exact: true }).fill("PostgreSQL");
   await page.getByRole("button", { name: "Add skill" }).click();
-  await page.getByRole("button", { name: "Save changes" }).click();
+  const profileSaved = Promise.withResolvers<void>();
+  const profileRequest = "**/api/v1/profile/me";
+  await page.route(profileRequest, async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    const response = await route.fetch();
+    await profileSaved.promise;
+    await route.fulfill({ response });
+  });
+  try {
+    await page.getByRole("button", { name: "Save changes" }).press("Enter");
+    await expect(page.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    await expect(page.getByLabel("Display name")).not.toBeEditable();
+    await expect(page.getByLabel("Bio", { exact: true })).not.toBeEditable();
+    await expect(page.getByLabel("Avatar URL")).not.toBeEditable();
+    await expect(page.getByLabel("GitHub profile URL")).not.toBeEditable();
+    await expect(page.getByLabel("Skills", { exact: true })).not.toBeEditable();
+    await expect(
+      page.getByRole("button", { name: "Add skill" }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "Remove postgresql" }),
+    ).toBeDisabled();
+  } finally {
+    profileSaved.resolve();
+  }
   await expect(
     page.getByRole("status").filter({ hasText: "Your profile was saved" }),
   ).toBeFocused();
+  await expect(page.getByLabel("Display name")).toBeEditable();
+  await page.unroute(profileRequest);
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBe(360);
@@ -266,4 +317,64 @@ test("link recovery remains accessible without a token", async ({ page }) => {
   await expect(
     page.getByRole("status").filter({ hasText: "If this email can receive" }),
   ).toBeVisible();
+});
+
+test("public forms recover when the anonymous CSRF session expires", async ({
+  page,
+  context,
+}) => {
+  const email = "expired-context@example.test";
+  const bootstrap = page.waitForResponse((response) =>
+    response.url().endsWith("/api/v1/auth/me"),
+  );
+  await page.goto(`${origin}/auth/register`);
+  await bootstrap;
+  await expect
+    .poll(async () =>
+      (await context.cookies()).some(
+        (cookie) => cookie.name === "codesync_session",
+      ),
+    )
+    .toBe(true);
+  await context.clearCookies({ name: "codesync_session" });
+  await page.getByLabel("Display name").fill("Expired Context");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(initial);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("status")).toContainText("Check your inbox");
+  expect((await system.sink.link(email)).pathname).toBe("/auth/verify");
+  const records = await system.db.admin.query(
+    "SELECT count(*)::int AS count FROM codesync.users WHERE email = $1",
+    [email],
+  );
+  expect(records.rows[0]?.count).toBe(1);
+});
+
+test("resetting another account keeps the current browser account signed in", async ({
+  page,
+}) => {
+  const caller = "reset-caller@example.test";
+  const recipient = "reset-recipient@example.test";
+  const hash = await new PasswordWork(1).hash(initial);
+  await seedVerifiedAccount(system.db, "Reset Caller", caller, hash);
+  await seedVerifiedAccount(system.db, "Reset Recipient", recipient, hash);
+  await page.goto(`${origin}/auth/forgot`);
+  await page.getByLabel("Email", { exact: true }).fill(recipient);
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  const link = await system.sink.link(recipient);
+  await page.goto(`${origin}/auth`);
+  await page.getByLabel("Email", { exact: true }).fill(caller);
+  await page.getByLabel("Password", { exact: true }).fill(initial);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await page.goto(link.href);
+  await page.getByLabel("New password", { exact: true }).fill(recovered);
+  await page.getByLabel("Confirm password", { exact: true }).fill(recovered);
+  await page.getByRole("button", { name: "Reset password" }).click();
+  await expect(page.getByRole("status")).toHaveText(
+    "Password reset. Sign in with your new password.",
+  );
+  await page.getByRole("link", { name: "Back to sign in" }).click();
+  await expect(page.getByRole("heading", { name: "My profile" })).toBeVisible();
+  await expect(page.getByText(caller, { exact: true })).toBeVisible();
 });

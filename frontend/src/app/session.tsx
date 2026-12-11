@@ -17,7 +17,9 @@ import {
 } from "../services/api";
 
 type Status =
-  { kind: "loading" | "guest" | "error" } | { kind: "user"; user: CurrentUser };
+  | { kind: "loading" | "guest" }
+  | { kind: "error"; retryable: boolean }
+  | { kind: "user"; user: CurrentUser };
 type SessionContext = {
   status: Status;
   signedIn(user: CurrentUser): void;
@@ -26,49 +28,87 @@ type SessionContext = {
   securityChanged(): void;
 };
 const Context = createContext<SessionContext | null>(null);
+const restoreDelays = [400, 1200, 3000];
+
+function canRetryRestore(error: unknown) {
+  if (error instanceof ApiError)
+    return ["SERVICE_UNAVAILABLE", "HTTP_ERROR", "INTERNAL_ERROR"].includes(
+      error.code,
+    );
+  return (
+    error instanceof TypeError ||
+    (error instanceof DOMException && error.name === "TimeoutError")
+  );
+}
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const active = useRef<AbortController | null>(null);
+  const restoreTimer = useRef<number | undefined>(undefined);
   const channel = useRef<BroadcastChannel | null>(null);
 
-  const signedIn = useCallback((user: CurrentUser) => {
+  const cancelRestore = useCallback(() => {
     active.current?.abort();
-    setStatus({ kind: "user", user });
-    channel.current?.postMessage("auth-changed");
+    window.clearTimeout(restoreTimer.current);
   }, []);
 
+  const signedIn = useCallback(
+    (user: CurrentUser) => {
+      cancelRestore();
+      setStatus({ kind: "user", user });
+      channel.current?.postMessage("auth-changed");
+    },
+    [cancelRestore],
+  );
+
   const signedOut = useCallback(() => {
-    active.current?.abort();
+    cancelRestore();
     forgetSession();
     setStatus({ kind: "guest" });
     channel.current?.postMessage("auth-changed");
-  }, []);
+  }, [cancelRestore]);
 
   const refresh = useCallback(() => {
-    active.current?.abort();
+    cancelRestore();
     const controller = new AbortController();
     active.current = controller;
-    void currentUser(controller.signal)
-      .then((user) => {
-        if (!controller.signal.aborted) setStatus({ kind: "user", user });
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted || isAbort(error)) return;
-        if (
-          error instanceof ApiError &&
-          error.code === "AUTHENTICATION_REQUIRED"
-        )
-          setStatus({ kind: "guest" });
-        else
-          setStatus((previous) =>
-            previous.kind === "user" &&
-            Date.parse(previous.user.session.idle_expires_at) > Date.now()
-              ? previous
-              : { kind: "error" },
-          );
-      });
-  }, []);
+    function restore(attempt: number) {
+      void currentUser(controller.signal)
+        .then((user) => {
+          if (!controller.signal.aborted) setStatus({ kind: "user", user });
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted || isAbort(error)) return;
+          if (
+            error instanceof ApiError &&
+            error.code === "AUTHENTICATION_REQUIRED"
+          )
+            setStatus({ kind: "guest" });
+          else {
+            const retryable = canRetryRestore(error);
+            const delay = restoreDelays[attempt];
+            if (
+              retryable &&
+              delay !== undefined &&
+              document.visibilityState === "visible"
+            ) {
+              restoreTimer.current = window.setTimeout(
+                () => restore(attempt + 1),
+                delay,
+              );
+              return;
+            }
+            setStatus((previous) =>
+              previous.kind === "user" &&
+              Date.parse(previous.user.session.idle_expires_at) > Date.now()
+                ? previous
+                : { kind: "error", retryable },
+            );
+          }
+        });
+    }
+    restore(0);
+  }, [cancelRestore]);
 
   const securityChanged = useCallback(() => {
     channel.current?.postMessage("auth-changed");
@@ -91,12 +131,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     refresh();
     return () => {
-      active.current?.abort();
+      cancelRestore();
       channel.current?.close();
       channel.current = null;
       release();
     };
-  }, [refresh, signedOut]);
+  }, [cancelRestore, refresh, signedOut]);
+
+  const waitingForApi = status.kind === "error" && status.retryable;
+  useEffect(() => {
+    if (!waitingForApi) return;
+    function retryWhenVisible() {
+      if (document.visibilityState === "visible") refresh();
+    }
+    const timer = window.setInterval(retryWhenVisible, 15000);
+    window.addEventListener("online", retryWhenVisible);
+    document.addEventListener("visibilitychange", retryWhenVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", retryWhenVisible);
+      document.removeEventListener("visibilitychange", retryWhenVisible);
+    };
+  }, [refresh, waitingForApi]);
 
   const expires =
     status.kind === "user" ? status.user.session.idle_expires_at : undefined;

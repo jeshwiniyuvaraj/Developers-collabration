@@ -110,7 +110,7 @@ function ProfileSummary({ profile }: { profile: Profile }) {
         </section>
       </div>
       <div className="profile-actions">
-        <Link className="button profile-edit" to="/profile/edit">
+        <Link className="button" to="/profile/edit">
           Edit profile
         </Link>
         <Link className="button secondary" to="/profile/settings">
@@ -235,6 +235,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submission.pending) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const displayName = value(data, "display_name");
@@ -292,6 +293,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
           name="display_name"
           label="Display name"
           defaultValue={current.display_name}
+          readOnly={submission.pending}
           required
           error={errors.display_name}
         />
@@ -301,6 +303,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
             id={bioId}
             name="bio"
             value={bio}
+            readOnly={submission.pending}
             rows={4}
             aria-invalid={Boolean(errors.bio)}
             aria-describedby={`${bioId}-help`}
@@ -318,6 +321,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
           label="Avatar URL"
           type="url"
           defaultValue={current.avatar_url ?? ""}
+          readOnly={submission.pending}
           hint="Use an HTTPS image link from an approved host."
           error={errors.avatar_url}
         />
@@ -330,6 +334,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
                 <button
                   className="remove"
                   type="button"
+                  disabled={submission.pending}
                   aria-label={`Remove ${entry}`}
                   onClick={() => {
                     setSkills((previous) =>
@@ -348,19 +353,21 @@ function ProfileForm({ profile }: { profile: Profile }) {
               id={skillId}
               name="skill"
               value={skill}
+              readOnly={submission.pending}
               aria-describedby={`${skillId}-help`}
               aria-invalid={Boolean(errors.skill)}
               onChange={(event) => setSkill(event.currentTarget.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
                   event.preventDefault();
-                  addSkill(skill);
+                  if (!submission.pending) addSkill(skill);
                 }
               }}
             />
             <button
               type="button"
               className="secondary"
+              disabled={submission.pending}
               onClick={() => addSkill(skill)}
             >
               Add skill
@@ -378,6 +385,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
           label="GitHub profile URL"
           type="url"
           defaultValue={current.github_url ?? ""}
+          readOnly={submission.pending}
           hint="A public link to your GitHub profile."
           error={errors.github_url}
         />

@@ -57,6 +57,10 @@ const runtime = dbConfig
     MAIL_ISSUE_QUOTA: integer(1, 100, 5),
     MAIL_PUBLIC_MIN_MS: integer(25, 2000, 150),
     AUTH_TOKEN_RETENTION_SECONDS: integer(900, 604800, 86400),
+    WORKSPACE_INVITATION_TTL_SECONDS: integer(1, 604800, 259200),
+    WORKSPACE_INVITATION_COOLDOWN_SECONDS: integer(1, 900, 60),
+    WORKSPACE_INVITATION_RETENTION_DAYS: integer(1, 365, 30),
+    WORKSPACE_ACTIVITY_RETENTION_DAYS: integer(1, 365, 90),
     CLEANUP_INTERVAL_SECONDS: integer(1, 3600, 300),
     SMTP_HOST: z.string().min(1),
     SMTP_PORT: integer(1, 65535, 587),
@@ -92,6 +96,28 @@ const runtime = dbConfig
     RATE_SCOPED_TOKEN: integer(1, 10000, 15),
     RATE_WINDOW_SECONDS: integer(1, 3600, 60),
     RATE_MAX_KEYS: integer(10, 500000, 10000),
+    GITHUB_APP_ID: z
+      .string()
+      .regex(/^(?:[1-9][0-9]{0,18})?$/)
+      .default(""),
+    GITHUB_APP_SLUG: z
+      .string()
+      .regex(/^(?:[a-z0-9][a-z0-9-]{0,79})?$/)
+      .default(""),
+    GITHUB_CLIENT_ID: z
+      .string()
+      .regex(/^[A-Za-z0-9]{0,128}$/)
+      .default(""),
+    GITHUB_CLIENT_SECRET: z.string().max(1024).default(""),
+    GITHUB_PRIVATE_KEY_FILE: z.string().max(2048).default(""),
+    GITHUB_WEBHOOK_SECRET: z.string().max(1024).default(""),
+    GITHUB_REVIEWS_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
+    GITHUB_REVIEW_CREDENTIAL_KEY: z
+      .union([z.literal(""), z.base64url().length(43)])
+      .default(""),
   })
   .superRefine((value, ctx) => {
     const reject = (field: keyof typeof value, message: string) =>
@@ -113,6 +139,36 @@ const runtime = dbConfig
       );
     if (Boolean(value.SMTP_USER) !== Boolean(value.SMTP_PASSWORD))
       reject("SMTP_USER", "Set both SMTP authentication fields together.");
+    const github = [
+      value.GITHUB_APP_ID,
+      value.GITHUB_APP_SLUG,
+      value.GITHUB_CLIENT_ID,
+      value.GITHUB_CLIENT_SECRET,
+      value.GITHUB_PRIVATE_KEY_FILE,
+      value.GITHUB_WEBHOOK_SECRET,
+    ];
+    if (value.GITHUB_REVIEWS_ENABLED && !value.GITHUB_APP_ID)
+      reject(
+        "GITHUB_REVIEWS_ENABLED",
+        "Configure the GitHub App before enabling reviews.",
+      );
+    if (
+      value.GITHUB_REVIEWS_ENABLED &&
+      (!value.GITHUB_REVIEW_CREDENTIAL_KEY ||
+        value.GITHUB_REVIEW_CREDENTIAL_KEY === value.SESSION_SECRET)
+    )
+      reject(
+        "GITHUB_REVIEW_CREDENTIAL_KEY",
+        "Set a dedicated 32-byte credential encryption key.",
+      );
+    if (
+      github.some(Boolean) &&
+      (github.some((part) => !part) || value.GITHUB_WEBHOOK_SECRET.length < 32)
+    )
+      reject(
+        "GITHUB_APP_ID",
+        "Configure all GitHub App settings and a webhook secret of at least 32 characters.",
+      );
     if (
       value.SMTP_MODE === "local" &&
       !["127.0.0.1", "::1"].includes(value.SMTP_HOST)

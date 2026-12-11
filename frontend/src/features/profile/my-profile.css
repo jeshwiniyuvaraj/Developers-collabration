@@ -6,7 +6,8 @@
 }
 
 .profile-summary {
-  border-top-color: var(--magenta);
+  border-top: 3px solid var(--magenta);
+  background: linear-gradient(165deg, var(--surface), var(--field) 75%);
 }
 
 .profile-identity {
@@ -46,15 +47,6 @@
   gap: 0.75rem;
 }
 
-.profile-actions .profile-edit {
-  background: var(--magenta);
-  color: #fff;
-}
-
-.profile-actions .profile-edit:hover {
-  background: #a635a8;
-}
-
 .profile-overview {
   gap: 1rem;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -62,6 +54,20 @@
 
 .profile-projects {
   grid-column: 1 / -1;
+  min-height: 8rem;
+}
+
+.profile-overview .tile {
+  border-inline-start: 3px solid
+    color-mix(in srgb, var(--teal) 52%, var(--surface));
+}
+
+.profile-overview .tile:nth-child(2) {
+  border-inline-start-color: color-mix(
+    in srgb,
+    var(--magenta) 75%,
+    var(--surface)
+  );
 }
 
 @media (max-width: 950px) {

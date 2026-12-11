@@ -1,6 +1,6 @@
 # CodeSync architecture
 
-**Status** Phase 3 is approved for the Module 01 foundation and delivery. Source is [CodeSync v1.0 architecture PDF](Codesync%20sys%20arch.pdf), pp. 1–50. Page references below are PDF page numbers. Engineering choices supplement the PDF. Owner approvals and remaining questions are tracked in the [decision log](docs/ASSUMPTIONS_AND_QUESTIONS.md).
+**Status** Phase 3 is approved for the Module 01 foundation and delivery and for Module 02. Source is [CodeSync v1.0 architecture PDF](Codesync%20sys%20arch.pdf), pp. 1–50. Page references below are PDF page numbers. Engineering choices supplement the PDF. Owner approvals and remaining questions are tracked in the [decision log](docs/ASSUMPTIONS_AND_QUESTIONS.md).
 
 ## Scope and requirements
 
@@ -120,10 +120,10 @@ All product routes below are relative to `/api/v1` (pp. 6–22, 37–40). Abbrev
 | --- | --- |
 | Auth | POST `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/verify`, `/auth/resend-verification`, `/auth/forgot`, `/auth/reset`, `/auth/change-password`. GET `/auth/me`. |
 | Profile | GET/PATCH `/profile/me`. GET `/profile/:id` conceals peer profiles and GET `/profile/me/activity` reports an unavailable source in the standalone release. |
-| Workspace | GET/POST `/workspaces`. PATCH `/workspaces/:id`. POST `/invitations/:id/accept`, `/invitations/:id/decline`. Role/removal paths await Q02. |
+| Workspace | GET/POST `/workspaces`. PATCH `/workspaces/:id`. POST `/invitations/:id/accept`, `/invitations/:id/decline`. The approved replacements for the clipped member routes are PATCH/DELETE `/workspaces/:id/members/:userId`. See the [OpenAPI contract](docs/openapi.yaml) for the other approved routes. |
 | Project | GET/POST `/projects`. GET/PATCH `/projects/:id`. POST `/projects/:id/archive`, `/projects/:id/members`. PATCH `/milestones/:id`. |
 | GitHub | GET `/github/connect`, `/github/callback`. POST `/repositories`. GET `/repositories/:id`, `/repositories/:id/files`, `/repositories/:id/pulls`. POST `/github/webhooks`. |
-| Tasks and sprints | GET/POST `/tasks`, `/sprints`. PATCH/DELETE `/tasks/:id`. PATCH `/sprints/:id`. POST `/sprints/:id/close`. |
+| Tasks and sprints | GET/POST `/tasks`, `/sprints`. GET/PATCH/DELETE `/tasks/:id`. GET `/tasks/:id/events`. GET/PATCH `/sprints/:id`. POST `/sprints/:id/close`. |
 | Reviews | GET `/pulls/:id/files`. POST `/pulls/:id/reviewers`. GET/POST `/pulls/:id/reviews`. POST `/pulls/:id/comments`. |
 | Communication | GET/POST `/channels`. PATCH/DELETE `/messages/:id`. History and realtime contract await Q02. |
 | Analytics | GET `/analytics/summary`, `/analytics/progress`, `/analytics/completion`, `/analytics/workload`, `/analytics/contributions`, `/analytics/activity`. |
@@ -163,7 +163,7 @@ erDiagram
 
 Use index candidates for scoped membership checks, foreign-key joins, task state/due date, message history cursor, PR repository/number and webhook processing state. Confirm key order and uniqueness against actual queries. Use a transaction for workspace plus owner, last-owner checks with concurrency protection, single-use token consumption, task move and event, sprint closure and backlog transfer, and chat persistence and deduplication.
 
-The PDF describes task Backlog → Todo → In Progress → Done with reopen, sprint Planned → Active → Closed, project Active → Archived, and invitation Pending → Accepted/Declined/Expired. GitHub PR/review state mirrors upstream. Confirm exact transition rules in Q05.
+The PDF describes task Backlog → Todo → In Progress → Done with reopening, and sprint Planned → Active → Closed. The approved Module 04 transitions, sparse ranks, project-lock coordination and membership cleanup are specified in [Module 04](docs/modules/MODULE_04.md). Its internal task facts use a current authorized snapshot. Module 08 owns report calculations. Project archive and invitation transitions continue to use their owning module policies. GitHub PR/review state mirrors upstream.
 
 - **Webhook** Verify raw body signature, validate event/installation, persist a unique delivery durably, and process through a bounded database-backed worker. Upsert by external ID, record outcomes and retry only safely. GitHub reads use scoped installation tokens. Review writes use the authorized GitHub user token. Keep network calls outside database transactions. Resolve uncertain review outcomes before retries. [GitHub webhook validation](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries), [installation authentication](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation)
 - **Chat** Check origin and session at handshake and scope at room join and each event. REST and sockets share the message service. Persist and deduplicate by scoped client ID, then broadcast and acknowledge the durable result. Reconnect with cursor history and deduplicate UI events. Presence/typing, when approved, use connection counts and expiring state.

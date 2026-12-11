@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useSession } from "../../app/session";
@@ -8,11 +8,10 @@ import {
   Notice,
   useSubmission,
 } from "../../components/common/form";
+import { AuthFrame } from "../../layouts/auth-frame";
 import { ApiError } from "../../services/api";
 import { logIn } from "./auth-api";
 import { emailRule, validPassword } from "./auth-validation";
-import artwork from "./login-reference.jpg";
-import "./login-page.css";
 
 function PasswordVisibilityIcon({ visible }: { visible: boolean }) {
   return (
@@ -42,11 +41,14 @@ function PasswordVisibilityIcon({ visible }: { visible: boolean }) {
   );
 }
 
-export function LoginPage() {
+export function LoginPage({
+  afterSignIn = "/profile",
+}: {
+  afterSignIn?: string;
+}) {
   const { status, signedIn } = useSession();
   const navigate = useNavigate();
   const location = useLocation();
-  const main = useRef<HTMLElement>(null);
   const submission = useSubmission();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -58,11 +60,7 @@ export function LoginPage() {
   const [verification, setVerification] = useState<string | null>(null);
   const notice: unknown = location.state?.notice;
 
-  useEffect(() => {
-    main.current?.focus();
-  }, []);
-
-  if (status.kind === "user") return <Navigate to="/profile" replace />;
+  if (status.kind === "user") return <Navigate to={afterSignIn} replace />;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -83,7 +81,7 @@ export function LoginPage() {
         const user = await logIn({ email: mailbox.data, password }, signal);
         setPassword("");
         signedIn(user);
-        navigate("/profile", { replace: true });
+        navigate(afterSignIn, { replace: true });
       } catch (error) {
         if (
           error instanceof ApiError &&
@@ -100,86 +98,73 @@ export function LoginPage() {
   }
 
   return (
-    <main className="login-page" ref={main} tabIndex={-1}>
-      <section className="login-card" aria-labelledby="login-title">
-        <div className="login-art" aria-hidden="true">
-          <img src={artwork} alt="" width={752} height={564} />
-        </div>
-        <div className="login-panel">
-          <header className="login-heading">
-            <h1 id="login-title">Sign in</h1>
-            <Link to="/auth/register">Create an account</Link>
-          </header>
-          {typeof notice === "string" && <Notice>{notice}</Notice>}
-          {verification !== null && (
-            <Notice error>
-              Verify your email before signing in.{" "}
-              <Link to="/auth/resend" state={{ email: verification }}>
-                Resend verification
-              </Link>
-            </Notice>
-          )}
-          {submission.error && <Notice error>{submission.error}</Notice>}
-          <form
-            className="login-form form-stack"
-            noValidate
-            onSubmit={submit}
-            aria-busy={submission.pending}
-          >
-            <Field
-              name="email"
-              label="Email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              error={fields.email}
-            />
-            <Field
-              id={passwordId}
-              name="password"
-              label="Password"
-              type={passwordVisible ? "text" : "password"}
-              autoComplete="current-password"
-              spellCheck={false}
-              autoCapitalize="none"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              error={fields.password}
-              trailingControl={
-                <button
-                  className="login-password-toggle"
-                  type="button"
-                  aria-controls={passwordId}
-                  aria-label={
-                    passwordVisible ? "Hide password" : "Show password"
-                  }
-                  onClick={() => setPasswordVisible((visible) => !visible)}
-                >
-                  <PasswordVisibilityIcon visible={passwordVisible} />
-                </button>
-              }
-            />
-            <Link className="form-link" to="/auth/forgot">
-              Forgot password?
-            </Link>
+    <AuthFrame titleId="login-title" variant="sign-in">
+      <header className="login-heading">
+        <h1 id="login-title">Sign in</h1>
+        <Link to="/auth/register">Create an account</Link>
+      </header>
+      {typeof notice === "string" && <Notice>{notice}</Notice>}
+      {verification !== null && (
+        <Notice error>
+          Verify your email before signing in.{" "}
+          <Link to="/auth/resend" state={{ email: verification }}>
+            Resend verification
+          </Link>
+        </Notice>
+      )}
+      {submission.error && <Notice error>{submission.error}</Notice>}
+      <form
+        className="login-form form-stack"
+        noValidate
+        onSubmit={submit}
+        aria-busy={submission.pending}
+      >
+        <Field
+          name="email"
+          label="Email"
+          type="email"
+          autoComplete="email"
+          required
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          error={fields.email}
+        />
+        <Field
+          id={passwordId}
+          name="password"
+          label="Password"
+          type={passwordVisible ? "text" : "password"}
+          autoComplete="current-password"
+          spellCheck={false}
+          autoCapitalize="none"
+          required
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          error={fields.password}
+          trailingControl={
             <button
-              className="login-submit"
-              type="submit"
-              disabled={submission.pending}
+              className="login-password-toggle"
+              type="button"
+              aria-controls={passwordId}
+              aria-label={passwordVisible ? "Hide password" : "Show password"}
+              onClick={() => setPasswordVisible((visible) => !visible)}
             >
-              {submission.pending ? "Signing in…" : "Sign in"}
+              <PasswordVisibilityIcon visible={passwordVisible} />
             </button>
-            {submission.pending && (
-              <span className="sr-only" role="status">
-                Signing in
-              </span>
-            )}
-          </form>
-        </div>
-      </section>
-    </main>
+          }
+        />
+        <Link className="form-link" to="/auth/forgot">
+          Forgot password?
+        </Link>
+        <button type="submit" disabled={submission.pending}>
+          {submission.pending ? "Signing in…" : "Sign in"}
+        </button>
+        {submission.pending && (
+          <span className="sr-only" role="status">
+            Signing in
+          </span>
+        )}
+      </form>
+    </AuthFrame>
   );
 }

@@ -9,11 +9,14 @@ let generation = 0;
 let handleExpiry: (() => void) | undefined;
 
 export class ApiError extends Error {
+  readonly retryAt: number | undefined;
   constructor(
     public readonly code: string,
     message: string,
+    retryAt?: number,
   ) {
     super(message);
+    this.retryAt = retryAt;
   }
 }
 
@@ -30,29 +33,38 @@ export function forgetSession() {
 }
 
 type Options = {
-  method?: "GET" | "POST" | "PATCH";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
   reportExpiry?: boolean;
   renewCsrfOnRejection?: boolean;
+  emptyResponse?: boolean;
+  onHeaders?: (headers: Headers) => void;
+  csrfProtectedRead?: boolean;
+  idempotencyKey?: string;
 };
 
 async function request(path: string, options: Options = {}) {
   const { method = "GET", body, signal, reportExpiry = true } = options;
   const current = generation;
   const headers = new Headers({ Accept: "application/json" });
-  if (method !== "GET" && csrf) headers.set("X-CSRF-Token", csrf);
+  if ((method !== "GET" || options.csrfProtectedRead) && csrf)
+    headers.set("X-CSRF-Token", csrf);
   if (body !== undefined) headers.set("Content-Type", "application/json");
+  if (options.idempotencyKey)
+    headers.set("Idempotency-Key", options.idempotencyKey);
   const response = await fetch(`/api/v1${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: "same-origin",
     cache: "no-store",
+    referrerPolicy: options.csrfProtectedRead ? "same-origin" : undefined,
     redirect: "error",
     signal,
   });
   const data: unknown = await response.json().catch(() => undefined);
+  signal?.throwIfAborted();
   if (current !== generation)
     throw new DOMException("Session changed", "AbortError");
   const next = response.headers.get("X-CSRF-Token");
@@ -65,13 +77,33 @@ async function request(path: string, options: Options = {}) {
     if (error.success) {
       if (reportExpiry && error.data.error.code === "AUTHENTICATION_REQUIRED")
         handleExpiry?.();
-      throw new ApiError(error.data.error.code, error.data.error.message);
+      const code = error.data.error.code;
+      const delay = Number(response.headers.get("Retry-After"));
+      const message =
+        code === "GITHUB_RATE_LIMITED" &&
+        Number.isSafeInteger(delay) &&
+        delay > 0
+          ? `GitHub is limiting requests. Try again at ${new Date(Date.now() + delay * 1000).toLocaleTimeString()}.`
+          : error.data.error.message;
+      throw new ApiError(
+        code,
+        message,
+        Number.isSafeInteger(delay) && delay > 0
+          ? Date.now() + delay * 1000
+          : undefined,
+      );
     }
     throw new ApiError(
       "HTTP_ERROR",
       "CodeSync could not complete this request. Try again.",
     );
   }
+  if (options.emptyResponse && response.status !== 204)
+    throw new ApiError(
+      "RESPONSE_INVALID",
+      "CodeSync returned an unexpected response. Try again.",
+    );
+  options.onHeaders?.(response.headers);
   return data;
 }
 
@@ -79,7 +111,10 @@ let currentStatus:
   { generation: number; promise: Promise<unknown> } | undefined;
 function sessionStatus() {
   if (currentStatus?.generation === generation) return currentStatus.promise;
-  const promise = request("/auth/me", { reportExpiry: false }).finally(() => {
+  const promise = request("/auth/me", {
+    reportExpiry: false,
+    signal: AbortSignal.timeout(5000),
+  }).finally(() => {
     if (currentStatus?.promise === promise) currentStatus = undefined;
   });
   currentStatus = { generation, promise };
@@ -100,6 +135,14 @@ async function ensureCsrf() {
   }
 }
 
+export async function socketCsrf(signal: AbortSignal) {
+  await sessionStatus();
+  signal.throwIfAborted();
+  if (!csrf)
+    throw new ApiError("AUTHENTICATION_REQUIRED", "Sign in to continue.");
+  return csrf;
+}
+
 async function requestMutation(path: string, options: Options) {
   await ensureCsrf();
   options.signal?.throwIfAborted();
@@ -116,7 +159,7 @@ async function requestMutation(path: string, options: Options) {
     )
       throw error;
 
-    // The server rejects CSRF before running the sign-in handler.
+    // CSRF middleware rejects the request before any public auth handler runs.
     options.signal?.throwIfAborted();
     if (csrf === sentCsrf) csrf = undefined;
     await ensureCsrf();
@@ -132,7 +175,8 @@ export async function api<T>(
   schema: z.ZodType<T>,
   options: Options = {},
 ): Promise<T> {
-  const raw = await (options.method && options.method !== "GET"
+  const raw = await (options.csrfProtectedRead ||
+  (options.method && options.method !== "GET")
     ? requestMutation(path, options)
     : path === "/auth/me"
       ? sessionStatus()
@@ -147,6 +191,11 @@ export async function api<T>(
       "CodeSync returned an unexpected response. Try again.",
     );
   return result.data.data;
+}
+
+export async function apiEmpty(path: string, options: Options) {
+  await requestMutation(path, { ...options, emptyResponse: true });
+  options.signal?.throwIfAborted();
 }
 
 export function errorMessage(error: unknown) {

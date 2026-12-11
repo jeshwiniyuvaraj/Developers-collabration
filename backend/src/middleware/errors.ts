@@ -53,7 +53,7 @@ export const errors: ErrorRequestHandler = (
     if (
       "code" in cause &&
       typeof cause.code === "string" &&
-      /^(08[A-Z0-9]{3}|57P0[123]|53300|ECONNREFUSED|ECONNRESET|ETIMEDOUT|57014)$/.test(
+      /^(08[A-Z0-9]{3}|57P0[123]|53300|ECONNREFUSED|ECONNRESET|ETIMEDOUT|57014|55P03|40P01|40001)$/.test(
         cause.code,
       )
     )

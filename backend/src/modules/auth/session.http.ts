@@ -42,8 +42,8 @@ export class SessionHttp {
     next();
   };
 
-  readonly load: RequestHandler = async (request, _response, next) => {
-    const cookies = request.get("Cookie")?.split(";") ?? [];
+  async fromCookie(header: string | undefined) {
+    const cookies = header?.split(";") ?? [];
     const matching = cookies
       .map((part) => part.trim())
       .filter((part) => part.startsWith(`${this.cookie}=`));
@@ -51,10 +51,12 @@ export class SessionHttp {
       matching.length === 1
         ? matching[0]?.slice(this.cookie.length + 1)
         : undefined;
-    if (isOpaque(id)) {
-      const session = await this.sessions.find(id);
-      if (session) this.context.set(request, session);
-    }
+    return isOpaque(id) ? this.sessions.find(id) : undefined;
+  }
+
+  readonly load: RequestHandler = async (request, _response, next) => {
+    const session = await this.fromCookie(request.get("Cookie"));
+    if (session) this.context.set(request, session);
     next();
   };
 
